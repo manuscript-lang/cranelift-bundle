@@ -6,6 +6,10 @@ extern int64_t t_add(int64_t, int64_t), t_sum(int64_t), t_checked(int64_t, int64
 extern int64_t t_counter;
 extern const uintptr_t t_pcs[3];
 static int bad;
+typedef struct { int64_t a, b, c; } big;
+big s_make(int64_t x) { big r = {x, x * 2, x * 3}; return r; }
+int64_t s_sum(big v) { return v.a + 10 * v.b + 100 * v.c; }
+extern int64_t t_struct(int64_t);
 #define EXPECT(e, want) do { int64_t g = (e); if (g != (want)) { printf("FAIL %s = %lld, want %lld\n", #e, (long long)g, (long long)(want)); bad = 1; } } while (0)
 int main(void) {
   EXPECT(t_add(40, 2), 42);
@@ -20,6 +24,7 @@ int main(void) {
   EXPECT(t_counter, 15);
   EXPECT(t_indirect(20, 22), 42);
   EXPECT(t_bulk(21), 42);
+  EXPECT(t_struct(1), 321);
   EXPECT(pf_0(7), 7);
   EXPECT(pf_5(10), 15);
   EXPECT(pf_17(100), 117);

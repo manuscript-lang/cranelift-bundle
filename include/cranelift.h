@@ -94,6 +94,14 @@ typedef struct { uint32_t offset, kind, target; int64_t addend; } cl_reloc;
   /* Adds a parameter (`ext` 0 none, 1 zero-extend, 2 sign-extend to a full register). */ \
   X(void, cl_sig_param, (cl *c, cl_sig sig, cl_type t, cl_ext ext)) \
   X(void, cl_sig_ret, (cl *c, cl_sig sig, cl_type t, cl_ext ext)) \
+  /* Adds the hidden pointer a C function writes a struct result to when its ABI returns that struct in memory \
+     (`sret`): x8 on arm64, the first argument register on x86-64. Add it before the other parameters; the signature \
+     then has no results. */ \
+  X(void, cl_sig_param_sret, (cl *c, cl_sig sig)) \
+  /* Adds a parameter that copies `size` bytes (a multiple of 8) to the stack, as System V x86-64 passes a C struct \
+     of class MEMORY; the argument is the address of those bytes. Only x86-64 supports it: arm64 and Windows pass \
+     such a struct by the address of a copy, an ordinary pointer parameter. */ \
+  X(void, cl_sig_param_struct, (cl *c, cl_sig sig, uint32_t size)) \
   /* Declares a function; `link` 0 import, 1 export, 2 local (hidden), 3 preemptible. */ \
   X(cl_func, cl_declare_func, (cl *c, const char *name, cl_sig sig, cl_linkage link)) \
   /* Declares a data object (`tls` makes it thread-local). */ \
@@ -202,6 +210,8 @@ extern cl_api cl_fns;
 #define cl_sig_new cl_fns.fn_cl_sig_new
 #define cl_sig_param cl_fns.fn_cl_sig_param
 #define cl_sig_ret cl_fns.fn_cl_sig_ret
+#define cl_sig_param_sret cl_fns.fn_cl_sig_param_sret
+#define cl_sig_param_struct cl_fns.fn_cl_sig_param_struct
 #define cl_declare_func cl_fns.fn_cl_declare_func
 #define cl_declare_data cl_fns.fn_cl_declare_data
 #define cl_define_data cl_fns.fn_cl_define_data

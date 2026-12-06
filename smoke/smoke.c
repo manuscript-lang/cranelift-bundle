@@ -89,6 +89,21 @@ int main(int argc, char **argv) {
   cl_func f_mem = cl_declare_func(c, "t_mem", s_i, CL_EXPORT);       /* slot, narrow stores and loads, data, atomic, switch, call */
   cl_func f_ind = cl_declare_func(c, "t_indirect", s_ii, CL_EXPORT); /* t_add through a pointer held in data */
   cl_func f_bulk = cl_declare_func(c, "t_bulk", s_i, CL_EXPORT);    /* bulk memory: fill, copy (small and large), move */
+  /* C structs of 24 bytes: s_make returns one in memory (sret), s_sum takes one by value, which System V x86-64
+     copies to the stack and arm64 and Windows pass by the address of a copy */
+  cl_sig s_make = cl_sig_new(c);
+  cl_sig_param_sret(c, s_make);
+  cl_sig_param(c, s_make, CL_I64, CL_EXT_NONE);
+  cl_sig s_take = cl_sig_new(c);
+#if defined(__x86_64__) && !defined(_WIN32)
+  cl_sig_param_struct(c, s_take, 24);
+#else
+  cl_sig_param(c, s_take, CL_I64, CL_EXT_NONE);
+#endif
+  cl_sig_ret(c, s_take, CL_I64, CL_EXT_NONE);
+  cl_func f_make = cl_declare_func(c, "s_make", s_make, CL_IMPORT);
+  cl_func f_take = cl_declare_func(c, "s_sum", s_take, CL_IMPORT);
+  cl_func f_struct = cl_declare_func(c, "t_struct", s_i, CL_EXPORT); /* s_sum(s_make(x)) */
   for (int i = 0; i < WORKERS * PER_WORKER; i++) {
     char name[32];
     snprintf(name, sizeof name, "pf_%d", i);
@@ -206,6 +221,13 @@ int main(int argc, char **argv) {
   cl_ret1(f, cl_iadd(f, cl_load(f, CL_I64, CL_NOTRAP_ALIGNED, to, 8), cl_load(f, CL_I64, CL_NOTRAP_ALIGNED, to, 300)));
   cl_seal_all(f);
   finish_fn(f, "t_bulk");
+  cl_fn_begin(f, f_struct);
+  b = cl_entry(f);
+  cl_val made = cl_stack_addr(f, cl_stack_slot(f, 24, 3), 0);
+  cl_call(f, f_make, (cl_val[]){made, cl_block_param(f, b, 0)}, 2, NULL);
+  cl_ret1(f, cl_call1(f, f_take, (cl_val[]){made}, 1));
+  cl_seal_all(f);
+  finish_fn(f, "t_struct");
   cl_fn_free(f);
 
   for (int w = 0; w < WORKERS; w++) join(t[w]);

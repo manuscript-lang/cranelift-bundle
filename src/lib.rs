@@ -599,6 +599,26 @@ pub unsafe extern "C" fn cl_sig_ret(c: *mut Cl, sig: SigId, t: u32, ext: u32) {
     cl(c).decls.write().unwrap().sigs[sig.0 as usize].returns.push(abi(t, ext));
 }
 
+/// Adds the hidden pointer a C function writes a struct result to when its ABI returns that struct in memory
+/// (`sret`): x8 on arm64, the first argument register on x86-64. Add it before the other parameters; the signature then
+/// has no results.
+#[no_mangle]
+pub unsafe extern "C" fn cl_sig_param_sret(c: *mut Cl, sig: SigId) {
+    let c = cl(c);
+    let p = AbiParam::special(c.isa.pointer_type(), ir::ArgumentPurpose::StructReturn);
+    c.decls.write().unwrap().sigs[sig.0 as usize].params.push(p);
+}
+
+/// Adds a parameter that copies `size` bytes (a multiple of 8) to the stack, as System V x86-64 passes a C struct of
+/// class MEMORY; the argument is the address of those bytes. Only x86-64 supports it: arm64 and Windows pass such a
+/// struct by the address of a copy, an ordinary pointer parameter.
+#[no_mangle]
+pub unsafe extern "C" fn cl_sig_param_struct(c: *mut Cl, sig: SigId, size: u32) {
+    let c = cl(c);
+    let p = AbiParam::special(c.isa.pointer_type(), ir::ArgumentPurpose::StructArgument(size));
+    c.decls.write().unwrap().sigs[sig.0 as usize].params.push(p);
+}
+
 /// Declares a function; `link` 0 import, 1 export, 2 local (hidden), 3 preemptible.
 #[no_mangle]
 pub unsafe extern "C" fn cl_declare_func(c: *mut Cl, name: *const c_char, sig: SigId, link: u32) -> Func {
