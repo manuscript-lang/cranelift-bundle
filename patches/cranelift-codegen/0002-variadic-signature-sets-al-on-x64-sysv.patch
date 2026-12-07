@@ -1,0 +1,137 @@
+diff -ruN a/src/ir/extfunc.rs b/src/ir/extfunc.rs
+--- a/src/ir/extfunc.rs	2026-12-07 07:34:55.936066773 +0000
++++ b/src/ir/extfunc.rs	2026-12-07 07:34:55.942355994 +0000
+@@ -32,6 +32,10 @@
+ 
+     /// Calling convention.
+     pub call_conv: CallConv,
++
++    /// Whether the callee is a C variadic function. A call of one sets what its ABI needs to find the
++    /// variadic arguments: System V x86-64 passes the number of vector registers used in `%al`.
++    pub variadic: bool,
+ }
+ 
+ impl Signature {
+@@ -41,6 +45,7 @@
+             params: Vec::new(),
+             returns: Vec::new(),
+             call_conv,
++            variadic: false,
+         }
+     }
+ 
+@@ -49,6 +54,7 @@
+         self.params.clear();
+         self.returns.clear();
+         self.call_conv = call_conv;
++        self.variadic = false;
+     }
+ 
+     /// Find the index of a presumed unique special-purpose parameter.
+diff -ruN a/src/isa/x64/abi.rs b/src/isa/x64/abi.rs
+--- a/src/isa/x64/abi.rs	2026-12-07 07:34:55.938675889 +0000
++++ b/src/isa/x64/abi.rs	2026-12-07 07:34:55.945475890 +0000
+@@ -497,6 +497,29 @@
+         }
+     }
+ 
++    fn gen_variadic_call_setup(
++        call_conv: isa::CallConv,
++        fp_regs_used: u8,
++        insts: &mut SmallInstVec<Self::I>,
++        vregs: &mut VRegAllocator<Self::I>,
++    ) -> Option<CallArgPair> {
++        // System V: a variadic callee saves its vector argument registers only when %al is nonzero; it is an
++        // upper bound on how many of them hold arguments.
++        if call_conv != isa::CallConv::SystemV {
++            return None;
++        }
++        let count = vregs.alloc_with_deferred_error(types::I64).only_reg().unwrap();
++        insts.push(Inst::imm(
++            OperandSize::Size32,
++            u64::from(fp_regs_used),
++            Writable::from_reg(count),
++        ));
++        Some(CallArgPair {
++            vreg: count,
++            preg: regs::rax(),
++        })
++    }
++
+     fn get_stacklimit_reg(_call_conv: isa::CallConv) -> Reg {
+         // As per comment on trait definition, we must return a caller-save
+         // register that is not used as an argument here.
+diff -ruN a/src/machinst/abi.rs b/src/machinst/abi.rs
+--- a/src/machinst/abi.rs	2026-12-07 07:34:55.939512626 +0000
++++ b/src/machinst/abi.rs	2026-12-07 07:34:55.945930977 +0000
+@@ -469,6 +469,18 @@
+     /// SP-based offset).
+     fn gen_get_stack_addr(mem: StackAMode, into_reg: Writable<Reg>) -> Self::I;
+ 
++    /// For a call of a variadic callee (`ir::Signature::variadic`) whose arguments use `fp_regs_used` vector registers,
++    /// emit what the ABI needs the caller to set besides the arguments, and return the register it is passed in.
++    /// System V x86-64 passes the vector register count in `%al`. Other ABIs need nothing.
++    fn gen_variadic_call_setup(
++        _call_conv: isa::CallConv,
++        _fp_regs_used: u8,
++        _insts: &mut SmallInstVec<Self::I>,
++        _vregs: &mut VRegAllocator<Self::I>,
++    ) -> Option<CallArgPair> {
++        None
++    }
++
+     /// Get a fixed register to use to compute a stack limit. This is needed for
+     /// certain sequences generated after the register allocator has already
+     /// run. This must satisfy two requirements:
+@@ -756,6 +768,9 @@
+ 
+     /// Calling convention used.
+     call_conv: isa::CallConv,
++
++    /// Whether the callee is a C variadic function (`ir::Signature::variadic`).
++    variadic: bool,
+ }
+ 
+ impl SigData {
+@@ -769,6 +784,11 @@
+         self.sized_stack_ret_space
+     }
+ 
++    /// Whether the callee is a C variadic function.
++    pub fn variadic(&self) -> bool {
++        self.variadic
++    }
++
+     /// Get calling convention used.
+     pub fn call_conv(&self) -> isa::CallConv {
+         self.call_conv
+@@ -982,6 +1002,7 @@
+             sized_stack_ret_space,
+             stack_ret_arg,
+             call_conv: sig.call_conv,
++            variadic: sig.variadic,
+         })
+     }
+ 
+@@ -1981,6 +2002,21 @@
+             }
+         }
+ 
++        // A variadic callee may need to be told how its variadic arguments were passed.
++        if sigs[sig].variadic {
++            let mut fp_regs_used = 0u8;
++            for pair in uses.iter() {
++                if pair.preg.class() == RegClass::Float {
++                    fp_regs_used += 1;
++                }
++            }
++            if let Some(pair) =
++                M::gen_variadic_call_setup(call_conv, fp_regs_used, &mut insts, vregs)
++            {
++                uses.push(pair);
++            }
++        }
++
+         (uses, insts)
+     }
+ 

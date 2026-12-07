@@ -15,3 +15,5 @@ One directory per crate (`apply-patches.sh` vendors each and applies its `*.patc
 - `build.rs`: `VERSION` drops the `-<git revision>` suffix, so the build does not depend on the enclosing checkout.
 
 Remove a patch when a Cranelift release contains the same change.
+
+`0002-variadic-signature-sets-al-on-x64-sysv`: `ir::Signature` gets a `variadic` flag (`cl_sig_variadic` in the C API). A call of a variadic System V x86-64 callee sets `%al` to the number of vector registers its arguments use, as C compilers do; without it `printf("%f", x)` read garbage because the callee saves its vector registers only when `%al` is nonzero. Other ABIs add nothing (the hook `gen_variadic_call_setup` defaults to none). Drop it when upstream Cranelift can mark a signature variadic.

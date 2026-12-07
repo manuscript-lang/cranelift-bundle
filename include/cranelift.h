@@ -94,6 +94,10 @@ typedef struct { uint32_t offset, kind, target; int64_t addend; } cl_reloc;
   /* Adds a parameter (`ext` 0 none, 1 zero-extend, 2 sign-extend to a full register). */ \
   X(void, cl_sig_param, (cl *c, cl_sig sig, cl_type t, cl_ext ext)) \
   X(void, cl_sig_ret, (cl *c, cl_sig sig, cl_type t, cl_ext ext)) \
+  /* Marks the signature as a C variadic function's: a call of it passes what the callee needs to find its variadic \
+     arguments (System V x86-64 sets `%al` to the number of vector registers used). Declare the signature with the \
+     arguments of the one call, or call through its address. */ \
+  X(void, cl_sig_variadic, (cl *c, cl_sig sig)) \
   /* Declares a function; `link` 0 import, 1 export, 2 local (hidden), 3 preemptible. */ \
   X(cl_func, cl_declare_func, (cl *c, const char *name, cl_sig sig, cl_linkage link)) \
   /* Declares a data object (`tls` makes it thread-local). */ \
@@ -202,6 +206,7 @@ extern cl_api cl_fns;
 #define cl_sig_new cl_fns.fn_cl_sig_new
 #define cl_sig_param cl_fns.fn_cl_sig_param
 #define cl_sig_ret cl_fns.fn_cl_sig_ret
+#define cl_sig_variadic cl_fns.fn_cl_sig_variadic
 #define cl_declare_func cl_fns.fn_cl_declare_func
 #define cl_declare_data cl_fns.fn_cl_declare_data
 #define cl_define_data cl_fns.fn_cl_define_data
