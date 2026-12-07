@@ -599,6 +599,14 @@ pub unsafe extern "C" fn cl_sig_ret(c: *mut Cl, sig: SigId, t: u32, ext: u32) {
     cl(c).decls.write().unwrap().sigs[sig.0 as usize].returns.push(abi(t, ext));
 }
 
+/// Marks the signature as a C variadic function's: a call of it passes what the callee needs to find its variadic
+/// arguments (System V x86-64 sets `%al` to the number of vector registers used). Declare the signature with the
+/// arguments of the one call, or call through its address.
+#[no_mangle]
+pub unsafe extern "C" fn cl_sig_variadic(c: *mut Cl, sig: SigId) {
+    cl(c).decls.write().unwrap().sigs[sig.0 as usize].variadic = true;
+}
+
 /// Declares a function; `link` 0 import, 1 export, 2 local (hidden), 3 preemptible.
 #[no_mangle]
 pub unsafe extern "C" fn cl_declare_func(c: *mut Cl, name: *const c_char, sig: SigId, link: u32) -> Func {
